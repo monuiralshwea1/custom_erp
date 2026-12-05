@@ -53,6 +53,16 @@ def ensure_admin_only_workspaces(source="Sync"):
 	for cfg_label in names:
 		doc_name = "{}-{}".format(cfg_label, ADMIN_USER)
 		if frappe.get_all("Workspace", filters={"name": doc_name}, limit=1):
+			# تبقى المساحة تخصيصاً لهذا التطبيق: يُعاد فرض الموديول المالك
+			# والخصوصية للمسؤول في كل مزامنة، فلا يمكن نقلها لتطبيق آخر.
+			expected = {"for_user": ADMIN_USER, "public": 0}
+			if frappe.db.exists("Module Def", "custom app"):
+				expected["module"] = "custom app"
+			fix = {f: v for f, v in expected.items() if frappe.db.get_value("Workspace", doc_name, f) != v}
+			if fix:
+				frappe.db.set_value("Workspace", doc_name, fix)
+				frappe.clear_cache(doctype="Workspace")
+				migrated.append(cfg_label)
 			continue
 		# legacy shape created before the router-naming fix (name == label):
 		# rename in place so shortcuts/links children are preserved
